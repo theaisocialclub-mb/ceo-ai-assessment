@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Responses · AI priorities assessment</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@500;600;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/base.css">
+<style>
+main{padding-bottom:60px}
+.adm{max-width:1040px;margin:0 auto}
+.login{max-width:420px;margin:40px auto}
+.login h1{font-size:34px;margin-bottom:18px}
+.err{color:var(--err);font-size:14px}
+.admh{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.admh h1{font-size:clamp(30px,4vw,40px)}
+.tools{display:flex;gap:10px;flex-wrap:wrap}
+.tools .btn{padding:10px 18px;min-height:44px;font-size:15px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:26px}
+@media(max-width:560px){.kpis{grid-template-columns:1fr}}
+.kpis div{background:var(--soft);border-left:3px solid var(--acc);padding:16px 18px}
+.kpis b{display:block;font-family:"League Spartan";font-size:34px;font-weight:600;line-height:1.1}
+.kpis span{font-size:14px;color:var(--mute)}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:22px}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;min-height:44px;cursor:pointer;color:var(--mute);font-weight:500;font-size:15px}
+.tabs button.on{color:var(--ink);border-color:var(--acc)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.row{cursor:pointer}tr.row:hover td{background:var(--soft)}
+.pill{display:inline-block;font-size:12px;padding:3px 8px;background:var(--accbg);color:var(--acc);white-space:nowrap}
+.pill.draft{background:var(--soft);color:var(--mute)}
+.sumq{margin-bottom:30px}
+.sumq h3{font-family:Poppins;font-size:16px;font-weight:500;margin-bottom:4px}
+.why{font-size:13px;color:var(--mute);margin:0 0 12px}
+.brow{display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr) 4.5em;gap:12px;align-items:center;font-size:14px;margin-bottom:8px}
+.track{height:10px;background:var(--soft);overflow:hidden}
+.track i{display:block;height:100%;background:var(--acc)}
+.brow em{font-style:normal;text-align:right;white-space:nowrap;color:var(--mute)}
+@media(max-width:560px){.brow{grid-template-columns:minmax(0,1fr) 4.5em}.brow .track{grid-column:1/-1;order:3}}
+.texts p{background:var(--soft);border-left:3px solid var(--tint);padding:12px 14px;margin:0 0 8px;font-size:15px;white-space:pre-wrap}
+.texts small{display:block;color:var(--mute);margin-top:4px}
+.empty{background:var(--soft);padding:28px;text-align:center;color:var(--mute)}
+</style>
+</head>
+<body>
+<header class="top plain"><div class="topin"><div class="brand"><span><b><span class="dot"></span>The AI Social Club</b></span><span>Organiser view</span></div></div></header>
+<main><div class="adm" id="view"></div></main>
+<div class="toast" id="toast" hidden></div>
+<script src="/questions.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const PK='taisc_jeddah_admin';
+let pass=sessionStorage.getItem(PK)||'',RESP=[],tab='list',detail=null,timer=null;
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2600)}
+const when=t=>t?new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+const shown=()=>[...RESP].sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+
+async function api(method,qs=''){
+  const r=await fetch('/api/admin'+qs,{method,headers:{'x-admin-key':pass}});
+  if(r.status===401)throw Object.assign(new Error('auth'),{auth:1});
+  if(!r.ok)throw new Error('http '+r.status);
+  return r.json();
+}
+function login(msg){
+  clearInterval(timer);
+  $('#view').innerHTML=`<form class="login" id="login"><p class="kicker">Organiser view</p><h1>Responses</h1>
+  <label class="field"><span>Password</span><input type="password" id="pw" autocomplete="current-password" required></label>
+  ${msg?`<p class="err">${esc(msg)}</p>`:''}<button class="btn pri">Open</button></form>`;
+  $('#pw').focus();
+}
+async function load(quiet){
+  try{RESP=await api('GET');sessionStorage.setItem(PK,pass);render()}
+  catch(e){if(e.auth){sessionStorage.removeItem(PK);login(pass?'Wrong password.':'')}else if(!quiet)toast('Could not load responses')}
+}
+function render(){
+  const v=$('#view');const sub=RESP.filter(r=>r.status==='submitted');
+  const soon=sub.filter(r=>['Q1 2027','Q2 2027'].includes(r.answers?.q11)).length;
+  let body='';
+  if(tab==='list'){
+    body=RESP.length?`<div class="scroll"><table><thead><tr><th>Respondent</th><th>Organisation</th><th>Priority audience</th><th>Size</th><th>Start</th><th>Status</th></tr></thead><tbody>${shown().map(r=>{const a=r.answers||{};return `<tr class="row" data-r="${esc(r.id)}"><td>${esc(a.q1?.name||'Unnamed')}<br><small style="color:var(--mute)">${esc(a.q1?.title)}</small></td><td>${esc(a.q1?.org)}</td><td>${esc(a.q7)}</td><td>${esc(a.q2)}</td><td>${esc(a.q11)}</td><td><span class="pill ${r.status==='submitted'?'':'draft'}">${r.status==='submitted'?'Submitted':'In progress'}</span><br><small style="color:var(--mute)">${when(r.updatedAt)}</small></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No responses yet. Share the link with participants; answers appear here (the page refreshes every 30 seconds).</div>';
+  }else if(tab==='summary'){
+    body=sub.length?Q.map(q=>{
+      const rs=sub.filter(r=>r.answers&&r.answers[q.id]!=null&&r.answers[q.id]!=='');
+      if(q.type==='single'||q.type==='multi'){const n=rs.length;if(!n)return '';const c={};rs.forEach(r=>[].concat(r.answers[q.id]).forEach(x=>c[x]=(c[x]||0)+1));
+        return `<div class="sumq"><h3>${esc(q.text)}</h3><p class="why">${esc(q.why)} · ${n} answer${n>1?'s':''}</p>${q.opts.map(o=>{const k=c[o]||0;return `<div class="brow"><span>${esc(o)}</span><div class="track"><i style="width:${Math.round(k/n*100)}%"></i></div><em>${k} · ${Math.round(k/n*100)}%</em></div>`}).join('')}</div>`}
+      if(!rs.length)return '';
+      return `<div class="sumq"><h3>${esc(q.text)}</h3><p class="why">${esc(q.why)}</p><div class="texts">${rs.map(r=>`<p>${esc(fmt(q,r.answers))}<small>${esc(r.answers.q1?.name||'Unnamed')}, ${esc(r.answers.q1?.org)}</small></p>`).join('')}</div></div>`;
+    }).join(''):'<div class="empty">The summary appears once the first response is submitted.</div>';
+  }else{
+    const r=RESP.find(x=>x.id===detail);if(!r){tab='list';return render()}
+    const a=r.answers||{};
+    body=`<div><button class="link" data-tab="list">← All responses</button><h2 style="margin:8px 0 4px">${esc(a.q1?.name||'Unnamed')}</h2><p class="lead" style="margin-bottom:12px">${esc([a.q1?.title,a.q1?.org].filter(Boolean).join(', '))} · ${r.status==='submitted'?'Submitted '+when(r.submittedAt):'In progress, last saved '+when(r.updatedAt)}</p>
+    <dl style="margin:0">${Q.filter(q=>a[q.id]!=null).map(q=>`<div class="rvq" style="border-top:1px solid var(--line);padding:12px 0"><dt>${esc(q.text)}<br><small>${esc(q.why)}</small></dt><dd>${esc(fmt(q,a))}</dd></div>`).join('')}</dl>
+    <p style="margin-top:22px"><button class="btn sec" id="del">Delete this response</button></p></div>`;
+  }
+  v.innerHTML=`<div class="admh"><div><p class="kicker">Organiser view</p><h1>Responses</h1></div><div class="tools"><button class="btn sec" id="csv">Download CSV</button><button class="btn sec" id="copy">Copy as table</button><a class="btn pri" href="/" target="_blank" style="text-decoration:none;display:inline-flex;align-items:center">Open the form</a></div></div>
+  <div class="kpis"><div><b>${sub.length}</b><span>submitted</span></div><div><b>${RESP.length-sub.length}</b><span>in progress</span></div><div><b>${soon}</b><span>want to start by Q2 2027</span></div></div>
+  <div class="tabs"><button data-tab="list" class="${tab!=='summary'?'on':''}">Respondents</button><button data-tab="summary" class="${tab==='summary'?'on':''}">Summary by question</button></div>${body}`;
+  clearInterval(timer);timer=setInterval(()=>{if(tab!=='detail')load(true)},30000);
+}
+function table(sep){
+  const cols=['Status','Submitted','Last saved',...Q.flatMap(q=>q.type==='contact'?q.fields.map(f=>f[1]):[q.text])];
+  const cell=x=>{x=String(x??'');if(/^[=+\-@]/.test(x))x="'"+x;return sep===','?(/[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x):x.replace(/[\t\n]/g,' ')};
+  const rows=shown().map(r=>{const a=r.answers||{};return [r.status,when(r.submittedAt),when(r.updatedAt),...Q.flatMap(q=>q.type==='contact'?q.fields.map(f=>a[q.id]?.[f[0]]):[fmt(q,a)])]});
+  return [cols,...rows].map(r=>r.map(cell).join(sep)).join('\n');
+}
+document.addEventListener('submit',e=>{if(e.target.id==='login'){e.preventDefault();pass=$('#pw').value;load()}});
+document.addEventListener('click',async e=>{
+  const row=e.target.closest('[data-r]');if(row){detail=row.dataset.r;tab='detail';render();return}
+  const tb=e.target.closest('[data-tab]');if(tb){tab=tb.dataset.tab;detail=null;render();return}
+  if(e.target.id==='copy'){try{await navigator.clipboard.writeText(table('\t'));toast('Copied. Paste into Excel or Google Sheets.')}catch{toast('Copy was blocked by the browser')}}
+  if(e.target.id==='csv'){const b=new Blob(['﻿'+table(',')],{type:'text/csv;charset=utf-8'});const u=URL.createObjectURL(b);const l=document.createElement('a');l.href=u;l.download='Jeddah AI assessment responses.csv';l.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+  if(e.target.id==='del'){const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Click again to confirm deletion';return}
+    try{await api('DELETE','?id='+encodeURIComponent(detail));toast('Response deleted');RESP=RESP.filter(r=>r.id!==detail);tab='list';detail=null;render()}catch{toast('Could not delete')}}
+});
+pass?load():login();
+}
+</script>
+</body>
+</html>

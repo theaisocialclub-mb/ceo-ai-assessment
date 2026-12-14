@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI priorities assessment · The AI Social Club</title>
+<meta name="description" content="A short, private questionnaire on your organisation's AI priorities.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@500;600;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/base.css">
+<style>
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:28px 0 8px}
+.facts div{background:var(--soft);border-left:3px solid var(--acc);padding:16px 18px}
+.facts b{display:block;font-family:"League Spartan";font-size:24px;font-weight:600}
+.facts span{font-size:14px;color:var(--mute)}
+@media(max-width:560px){.facts{grid-template-columns:1fr}}
+.note{font-size:14px;color:var(--mute);border-top:1px solid var(--line);padding-top:16px;margin-top:28px}
+.q{border:0;margin:0 0 34px;padding:0}
+.q legend{padding:0;margin-bottom:14px;display:block;width:100%}
+.qn{display:inline-grid;place-items:center;width:28px;height:28px;background:var(--deep);color:#fff;font-size:13px;font-weight:600;margin-right:10px;vertical-align:2px}
+.qt{font-weight:500;font-size:18px;line-height:1.45}
+.hint{display:block;font-size:14px;color:var(--mute);margin:4px 0 0 40px}
+.opts{display:grid;gap:10px}
+.opt{display:flex;align-items:center;gap:14px;border:1px solid var(--line);border-radius:2px;padding:13px 16px;min-height:54px;cursor:pointer;transition:border-color .15s,background .15s}
+.opt:hover{border-color:var(--acc)}
+.opt input{appearance:none;width:20px;height:20px;flex:none;border:1.5px solid var(--mute);border-radius:50%;margin:0;display:grid;place-items:center}
+.opt input[type=checkbox]{border-radius:0}
+.opt input:checked{border-color:var(--acc);background:var(--acc)}
+.opt input:checked::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--on)}
+.opt input[type=checkbox]:checked::after{width:10px;height:6px;border-radius:0;background:none;border:2.5px solid var(--on);border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
+.opt:has(input:checked){border-color:var(--acc);background:var(--accbg);box-shadow:inset 3px 0 0 var(--acc)}
+.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:560px){.two{grid-template-columns:1fr}}
+.extra{margin:12px 0 0 0;padding:16px;border-left:3px solid var(--tint);background:var(--soft)}
+.extra .field:last-child{margin-bottom:0}
+.err{color:var(--err);font-size:14px;margin-top:10px}
+.q.bad .opt,.q.bad input,.q.bad textarea{border-color:var(--err)}
+.rv{border-top:1px solid var(--line);padding:18px 0}
+.rvh{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.rvh h3{font-size:22px}
+.done{text-align:center;padding-top:20px}
+.tick{width:80px;height:80px;margin:0 auto 26px;background:var(--deep);display:grid;place-items:center;animation:pop .5s ease-out}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+.bar{position:fixed;inset:auto 0 0;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:14px max(5vw,16px) calc(14px + env(safe-area-inset-bottom))}
+.barin{max-width:680px;margin:0 auto;display:flex;align-items:center;gap:12px}
+.status{flex:1;font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<header class="top"><div class="topin">
+  <div class="brand"><span><b><span class="dot"></span>The AI Social Club</b></span></div>
+  <nav class="rail" id="rail" aria-label="Progress"></nav>
+</div></header>
+<main><div class="col" id="view"></div></main>
+<div class="bar" id="bar"><div class="barin">
+  <button class="btn sec" id="back">Back</button>
+  <span class="status" id="status" aria-live="polite"></span>
+  <button class="btn pri" id="next">Start</button>
+</div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="/questions.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const byId=Object.fromEntries(Q.map(q=>[q.id,q]));
+let A={},status='new',screen='welcome',saving=Promise.resolve();
+
+/* Each browser gets a private random id, so a respondent can leave and come back to finish or edit. */
+const KEY='taisc_jeddah_rid';
+let uid=localStorage.getItem(KEY);
+if(!uid){uid=(crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''));localStorage.setItem(KEY,uid)}
+
+const active=()=>SECTIONS;
+const qsIn=sid=>Q.filter(q=>q.sec===sid);
+const steps=()=>['welcome',...active().map(s=>s.id),'review','done'];
+const numOf=q=>{let n=0;for(const s of active())for(const x of qsIn(s.id)){n++;if(x===q)return n}return ''};
+
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2600)}
+function say(t){$('#status').textContent=t}
+
+function answered(q){
+  const v=A[q.id];
+  if(q.type==='contact')return q.fields.every(([k,,r])=>!r||(v?.[k]||'').trim());
+  if(q.type==='multi')return Array.isArray(v)&&v.length>0;
+  if(q.type==='long')return q.optional||(v||'').trim();
+  if(!v)return false;
+  if(q.other&&v===q.other&&!(A[q.id+'_other']||'').trim())return false;
+  return true;
+}
+
+function rail(){
+  const st=steps().filter(s=>s!=='welcome'&&s!=='done');const i=st.indexOf(screen);
+  const names={review:'Review'};SECTIONS.forEach(s=>names[s.id]=s.title);
+  $('#rail').innerHTML=st.map((s,k)=>`<span class="${k===i?'on':(i>k||screen==='done')?'done':''}">${esc(names[s])}</span>`).join('');
+}
+function qHTML(q){
+  const v=A[q.id];let h=`<fieldset class="q" id="f-${q.id}"><legend><span class="qn">${numOf(q)}</span><span class="qt">${esc(q.text)}</span>${q.optional?' <span class="hint" style="display:inline;margin:0">(optional)</span>':''}${q.hint?`<span class="hint">${esc(q.hint)}</span>`:''}</legend>`;
+  if(q.type==='contact'){
+    h+=q.fields.map(([k,l,r])=>`<label class="field"><span>${esc(l)}${r?'':' (optional)'}</span><input name="${q.id}.${k}" value="${esc(v?.[k])}" autocomplete="${k==='name'?'name':k==='org'?'organization':'organization-title'}"></label>`).join('');
+  }else if(q.type==='long'){
+    h+=`<label class="field"><span class="sr">Your answer</span><textarea name="${q.id}" rows="4">${esc(v)}</textarea></label>`;
+  }else{
+    const t=q.type==='single'?'radio':'checkbox';
+    h+=`<div class="opts ${q.cols?'two':''}">`+q.opts.map(o=>`<label class="opt"><input type="${t}" name="${q.id}" value="${esc(o)}" ${(t==='radio'?v===o:(v||[]).includes(o))?'checked':''}><span>${esc(o)}</span></label>`).join('')+'</div>';
+    if(q.other||q.count)h+=`<div class="extra" id="x-${q.id}" ${(q.count&&v)||(v&&v===q.other)?'':'hidden'}>${q.other?`<label class="field" id="xo-${q.id}" ${v===q.other?'':'hidden'}><span>${esc(q.otherLabel)}</span><input name="${q.id}_other" value="${esc(A[q.id+'_other'])}"></label>`:''}${q.count?`<label class="field"><span>${esc(q.count)}</span><input name="${q.id}_count" inputmode="numeric" value="${esc(A[q.id+'_count'])}"></label>`:''}</div>`;
+  }
+  return h+`<div class="err" id="e-${q.id}" hidden></div></fieldset>`;
+}
+function render(){
+  const v=$('#view');rail();window.scrollTo(0,0);
+  $('#bar').hidden=screen==='done';
+  $('#back').hidden=screen==='welcome';
+  if(screen==='welcome'){
+    v.innerHTML=`<p class="kicker">Jeddah · Follow-up to the AI for CEOs sessions</p><h1>Your AI priorities, in five minutes</h1>
+    <p class="lead">This short questionnaire helps us understand where your organisation stands on AI, and where our support would be most useful: an AI adoption programme, an AI transformation project, or developing specific AI use cases. We will use your answers to prepare a focused follow-up conversation.</p>
+    ${status==='submitted'?'<div class="banner">You have already submitted your answers. You can review and update them at any time.</div>':status==='draft'?'<div class="banner">Welcome back. Your previous answers have been kept, so you can continue where you left off.</div>':''}
+    <div class="facts"><div><b>5 min</b><span>to complete</span></div><div><b>Private</b><span>seen only by the organising team</span></div></div>
+    <p class="note">Your answers are saved as you go on this device. Only the organising team sees them, and only to prepare the follow-up. All answers are deleted 30 days after submission.</p>`;
+    $('#next').textContent=status==='new'?'Start':'Continue';say('');return;
+  }
+  if(screen==='review'){
+    v.innerHTML=`<p class="kicker">Almost done</p><h2>Review your answers</h2><p class="lead">Check everything below, then submit. You can still edit any section.</p>`+
+      active().map(s=>`<section class="rv"><div class="rvh"><h3>${esc(s.title)}</h3><button class="link" data-go="${s.id}">Edit</button></div><dl>${qsIn(s.id).map(q=>`<div class="rvq"><dt>${esc(q.text)}</dt><dd>${esc(fmt(q,A))||'<span style="color:var(--mute)">No answer</span>'}</dd></div>`).join('')}</dl></section>`).join('');
+    $('#next').textContent=status==='submitted'?'Update answers':'Submit';say('');return;
+  }
+  if(screen==='done'){
+    v.innerHTML=`<div class="done"><div class="tick"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><path d="M10 21l7 7 14-15" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <h2>Thank you${A.q1?.name?', '+esc(A.q1.name.trim().split(' ')[0]):''}</h2><p class="lead" style="margin:12px auto 26px">Your answers have been received. We will be in touch shortly to arrange a focused follow-up conversation.</p>
+    <button class="btn sec" id="edit">Review or edit my answers</button></div>`;return;
+  }
+  const s=SECTIONS.find(x=>x.id===screen);const i=active().indexOf(s);
+  v.innerHTML=`<p class="kicker">Section ${i+1} of ${active().length}</p><h2>${esc(s.title)}</h2><p class="lead">${esc(s.intro)}</p><form id="form" novalidate>${qsIn(s.id).map(qHTML).join('')}</form>`;
+  $('#next').textContent='Continue';say(status==='new'?'':'Your answers are saved as you go');
+}
+
+$('#view').addEventListener('input',e=>{
+  const t=e.target,n=t.name;if(!n)return;
+  if(n.includes('.')){const[id,k]=n.split('.');A[id]={...(A[id]||{}),[k]:t.value}}
+  else if(t.type==='radio'){A[n]=t.value;const q=byId[n];if(q.other||q.count){$('#x-'+n).hidden=!(q.count||t.value===q.other);const o=$('#xo-'+n);if(o)o.hidden=t.value!==q.other}}
+  else if(t.type==='checkbox'){
+    const q=byId[n];let cur=[...document.querySelectorAll(`input[name="${n}"]:checked`)].map(x=>x.value);
+    if(t.checked&&q.excl){if(q.excl.includes(t.value))cur=[t.value];else cur=cur.filter(x=>!q.excl.includes(x))}
+    document.querySelectorAll(`input[name="${n}"]`).forEach(x=>x.checked=cur.includes(x.value));A[n]=cur;
+  }else A[n]=t.value;
+  const f=t.closest('.q');if(f&&f.classList.contains('bad')){f.classList.remove('bad');f.querySelector('.err').hidden=true}
+});
+$('#view').addEventListener('submit',e=>e.preventDefault());
+$('#view').addEventListener('click',e=>{
+  const g=e.target.closest('[data-go]');if(g){screen=g.dataset.go;render()}
+  if(e.target.id==='edit'){screen='review';render()}
+});
+
+function validate(){
+  let first=null;
+  for(const q of qsIn(screen)){const ok=answered(q),f=$('#f-'+q.id);f.classList.toggle('bad',!ok);const e=$('#e-'+q.id);e.hidden=ok;
+    if(!ok){e.textContent=q.type==='contact'?'Please add your name and organisation.':q.other&&A[q.id]===q.other?'Please complete the field above.':'Please choose an answer.';first=first||f}}
+  if(first){first.scrollIntoView({behavior:'smooth',block:'center'});return false}return true;
+}
+function save(st){
+  const clean={};const keep=new Set(Q.flatMap(q=>[q.id,q.id+'_other',q.id+'_count']));
+  for(const k in A)if(keep.has(k))clean[k]=A[k];
+  saving=saving.catch(()=>{}).then(async()=>{
+    const r=await fetch('/api/response',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:uid,answers:clean,status:st})});
+    if(!r.ok)throw new Error('save failed '+r.status);
+  });
+  return saving;
+}
+$('#next').addEventListener('click',async()=>{
+  if(SECTIONS.some(s=>s.id===screen)){if(!validate())return;
+    if(status!=='submitted'){status='draft';save('draft').then(()=>say('Progress saved')).catch(()=>say('Not saved yet: please check your connection'))}}
+  if(screen==='review'){
+    const miss=active().flatMap(s=>qsIn(s.id)).find(q=>!answered(q));if(miss){screen=miss.sec;render();validate();return}
+    const b=$('#next');b.disabled=true;say('Submitting…');
+    try{await save('submitted');status='submitted';screen='done';render()}
+    catch(err){say('');toast('Could not submit. Please check your connection and try again.')}
+    b.disabled=false;return;
+  }
+  screen=steps()[steps().indexOf(screen)+1];render();
+});
+$('#back').addEventListener('click',()=>{const st=steps();const i=st.indexOf(screen);screen=st[Math.max(0,i-1)];render()});
+
+render();
+fetch('/api/response?id='+encodeURIComponent(uid)).then(r=>r.ok?r.json():null).then(x=>{
+  if(x&&x.answers){A=x.answers;status=x.status||'draft';if(screen==='welcome')render()}
+}).catch(()=>{});
+}
+</script>
+</body>
+</html>
